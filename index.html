@@ -75,6 +75,17 @@ details ol{padding-left:20px;margin:8px 0}
 #live{display:flex;flex-direction:column;gap:8px}
 #live #reader{display:block;width:100%;border-radius:12px;overflow:hidden;background:#000}
 .busy{opacity:.6;pointer-events:none}
+.wa{display:inline-flex;align-items:center;gap:6px;text-decoration:none;background:#1f9d55;color:#fff;border:0}
+.wa svg{width:18px;height:18px}
+.lista-it{border-top:1px solid var(--line);padding-top:8px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.lista-it:first-of-type{border-top:0;padding-top:0}
+.x{appearance:none;border:0;background:none;color:var(--muted);font-size:1.2rem;line-height:1;padding:2px 6px;cursor:pointer}
+.junta{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:4px;font-size:.86rem}
+.junta .tot{font-weight:600}
+.junta li{font-variant-numeric:tabular-nums}
+.junta ul{margin:2px 0;padding-left:18px}
+.lido{color:var(--ok);font-weight:700}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
 @media (prefers-reduced-motion:no-preference){.flash{animation:fl .6s ease}@keyframes fl{from{box-shadow:0 0 0 4px var(--hi)}to{box-shadow:0 0 0 0 transparent}}}
 </style>
 
@@ -124,6 +135,7 @@ details ol{padding-left:20px;margin:8px 0}
   <div id="status" class="msg info" hidden></div>
   <div id="palete"></div>
   <div id="posicao"></div>
+  <section class="panel" id="lista" hidden></section>
 
   <details>
     <summary>Como usar</summary>
@@ -131,6 +143,8 @@ details ol{padding-left:20px;margin:8px 0}
       <li>Toque em <b>Ler posição</b>, fotografe o QR code da posição. A tela mostra todos os paletes que o sistema diz estar ali.</li>
       <li>Toque em <b>Ler palete</b> e fotografe o QR code da placa de licença. A tela diz se o palete confere com a posição lida e mostra produto, lote, validade e quantidade.</li>
       <li>Paletes conferidos ficam marcados com ✓. Toque em <b>Nova conferência</b> para zerar.</li>
+      <li>Todo palete lido entra em <b>Itens lidos</b>. Ali o app mostra se o palete está fracionado e quais outros paletes fracionados do mesmo item podem ser juntados para liberar posição.</li>
+      <li>O botão verde <b>WhatsApp</b> manda a pesquisa ou a lista de itens lidos como mensagem.</li>
       <li>Para ler mais rápido, enquadre só o QR code, com boa luz e sem reflexo.</li>
     </ol>
   </details>
@@ -287,6 +301,7 @@ function buscar(q){
       ${rs.map(r=>`<tr><td><button class="poslink" type="button" data-pos="${esc(norm(r[4]))}">${esc(r[4])}</button></td><td class="mono">${esc(r[6]||'–')}</td><td class="mono">${esc(r[3])}</td><td class="num">${fmtN(r[10])}</td><td>${fmtD(r[9])}${r[9]&&r[9]<today?' <span class="pill bad">vencido</span>':''}</td><td><span class="pill ${r[7]==='Disponível'?'ok':'bad'}">${esc(r[7]||r[5]||'–')}</span></td></tr>`).join('')}
       </tbody></table></div></div>`;
   }
+  html = `<div class="btns">${waBtn(textoBusca(q, keys.map(k=>groups.get(k))))}</div>` + html;
   out.innerHTML = html;
 }
 $('fBusca').onsubmit = e=>{ e.preventDefault(); buscar($('termo').value); };
@@ -296,7 +311,124 @@ $('resBusca').addEventListener('click', e=>{
   $('posicao').scrollIntoView({behavior:'smooth', block:'start'});
 });
 
-function save(){ ls.set('conferencia', JSON.stringify({curPos, seen:[...seen]})); }
+function save(){ ls.set('conferencia', JSON.stringify({curPos, seen:[...seen]})); renderLista(); }
+
+// ---- WhatsApp sharing ----
+const WA_MAX = 3500;
+function cortar(lines){ let out=[], n=0; for (let i=0;i<lines.length;i++){ const l=lines[i]; if (n + l.length + 1 > WA_MAX){ out.push(`… e mais ${lines.length-i} linha(s). Veja no app.`); break; } out.push(l); n += l.length+1; } return out.join('\n'); }
+const WA_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.1 5.1 0 0 0 1.1 2.7 11.6 11.6 0 0 0 4.4 3.9c1.6.7 2.3.8 3.1.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>';
+function waBtn(text, label='WhatsApp'){ return `<a class="small wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${WA_ICON}${esc(label)}</a>`; }
+function textoBusca(q, grupos){
+  const L = [`*Pesquisa de estoque: "${q.trim()}"*`, `_${baseInfo}_`];
+  for (const rs0 of grupos){
+    const rs = rs0.slice().sort((a,b)=>String(a[4]).localeCompare(String(b[4])));
+    const fis = rs.reduce((s,r)=>s+Number(r[10]||0),0), disp = rs.reduce((s,r)=>s+Number(r[11]||0),0);
+    L.push('', `*${rs[0][1]}* (${rs[0][0]})`, `Físico ${fmtN(fis)} · Disponível ${fmtN(disp)} · ${new Set(rs.map(r=>r[6]).filter(Boolean)).size} paletes`);
+    for (const r of rs) L.push(`• ${r[4]} · ${r[6]||'sem placa'} · lote ${r[3]} · ${fmtN(r[10])} · val ${fmtD(r[9])}${r[7]&&r[7]!=='Disponível'?' · '+r[7]:''}`);
+  }
+  return cortar(L);
+}
+
+// ---- Fractional pallets: which partial pallets of the same item can share one pallet/position ----
+function paletesDoItem(item){
+  const map = new Map();
+  for (const r of ROWS){ if (r[0]!==item) continue; const lp=norm(r[6]); if(!lp) continue; if(!map.has(lp)) map.set(lp,[]); map.get(lp).push(r); }
+  const out = [];
+  for (const [lp, rs] of map){
+    if ((byLp.get(lp)||[]).some(r=>r[0]!==item)) continue; // mixed pallet: leave out
+    out.push({lp, loc:norm(rs[0][4]), lote:[...new Set(rs.map(r=>r[3]))].join(' + '), qtd:rs.reduce((s,r)=>s+Number(r[10]||0),0), venc:rs[0][9], st:rs[0][7]});
+  }
+  return out;
+}
+// Full pallet = most common quantity for the item (ties -> larger); single pallet -> its own quantity
+function paleteCheio(pals){
+  const c = new Map(); for (const p of pals) if (p.qtd>0) c.set(p.qtd,(c.get(p.qtd)||0)+1);
+  let best=0, n=0; for (const [q,k] of c) if (k>n || (k===n && q>best)){ best=q; n=k; }
+  if (n<=1){ best = Math.max(0,...pals.map(p=>p.qtd)); }
+  return best;
+}
+function juntar(item){
+  const pals = paletesDoItem(item); const cheio = paleteCheio(pals);
+  const frac = pals.filter(p=>p.qtd>0 && p.qtd<cheio);
+  // First fit decreasing: same lot first, then what is left across lots
+  const ffd = (list)=>{ const bins=[]; for (const p of list.slice().sort((a,b)=>b.qtd-a.qtd)){ const b=bins.find(b=>b.tot+p.qtd<=cheio); if(b){ b.p.push(p); b.tot+=p.qtd; } else bins.push({p:[p], tot:p.qtd}); } return bins; };
+  const porLote = new Map(); for (const p of frac){ if(!porLote.has(p.lote)) porLote.set(p.lote,[]); porLote.get(p.lote).push(p); }
+  let grupos = [], sobra = [];
+  for (const l of porLote.values()) for (const b of ffd(l)) (b.p.length>1 ? grupos : sobra).push(b);
+  for (const b of ffd(sobra.flatMap(b=>b.p))) if (b.p.length>1){ b.misto=true; grupos.push(b); }
+  for (const g of grupos){
+    // Keep the pallet sitting in the most crowded position (floor/staging) or else the biggest; others move to it
+    g.p.sort((a,b)=>((byLoc.get(b.loc)||[]).length-(byLoc.get(a.loc)||[]).length) || b.qtd-a.qtd);
+    const destino = g.p[0], mov = g.p.slice(1);
+    const libera = new Set();
+    for (const p of mov){ if (p.loc===destino.loc) continue; const naPos = new Set((byLoc.get(p.loc)||[]).map(r=>norm(r[6]))); if ([...naPos].every(lp=>mov.some(m=>m.lp===lp))) libera.add(p.loc); }
+    g.destino = destino; g.libera = libera.size;
+  }
+  grupos.sort((a,b)=>b.libera-a.libera || b.tot-a.tot);
+  return {cheio, frac, grupos, pals};
+}
+let verTodos = false;
+const posTxt = n => n+(n===1?' posição':' posições');
+function itensParaAnalisar(){
+  if (verTodos) return [...new Set(ROWS.map(r=>r[0]))];
+  const its = []; for (const lp of seen) for (const r of (byLp.get(lp)||[])) if (!its.includes(r[0])) its.push(r[0]);
+  return its;
+}
+function nomeItem(item){ const r = ROWS.find(r=>r[0]===item); return r ? r[1] : item; }
+function linhaPal(p, cheio){ return `${p.lp} em ${p.loc} · ${fmtN(p.qtd)}${cheio?' de '+fmtN(cheio):''} · lote ${p.lote}`; }
+function renderLista(){
+  const box = $('lista'); if (!box) return;
+  const lidos = [...seen];
+  if (!lidos.length && !verTodos){ box.hidden = true; box.innerHTML=''; return; }
+  box.hidden = false;
+  const today = new Date().toISOString().slice(0,10);
+  const cache = new Map(); const J = it => { if(!cache.has(it)) cache.set(it, juntar(it)); return cache.get(it); };
+  // 1) Items read
+  let h = `<div class="row"><div class="eyebrow">Itens lidos (${lidos.length} palete${lidos.length===1?'':'s'})</div></div>`;
+  const tl = ['*Itens lidos*', `_${baseInfo}_`, ''];
+  for (const lp of lidos){
+    const rs = byLp.get(lp)||[];
+    if (!rs.length){ h += `<div class="lista-it"><div><span class="mono" style="font-weight:600">${esc(lp)}</span><div class="sub">Não encontrado na base</div></div><button class="x" type="button" data-rm="${esc(lp)}" aria-label="Tirar da lista">×</button></div>`; tl.push(`• ${lp} · não encontrado na base`); continue; }
+    const qtd = rs.reduce((s,r)=>s+Number(r[10]||0),0), item = rs[0][0], misto = rs.some(r=>r[0]!==item);
+    const j = misto ? null : J(item); const fr = j && qtd < j.cheio;
+    h += `<div class="lista-it"><div><div class="name">${esc(rs[0][1])}${misto?' <span class="sub">+ outros itens</span>':''}</div>
+      <div class="mono sub">${esc(lp)} · ${esc(rs[0][4])} · lote ${esc(rs[0][3])}</div>
+      <div>${fmtN(qtd)} ${fr?`<span class="pill warn">fracionado · ${fmtN(qtd)} de ${fmtN(j.cheio)}</span>`:(j?'<span class="pill ok">palete cheio</span>':'')}</div></div>
+      <button class="x" type="button" data-rm="${esc(lp)}" aria-label="Tirar da lista">×</button></div>`;
+    tl.push(`• ${rs[0][1]} (${item}) · ${lp} · ${rs[0][4]} · lote ${rs[0][3]} · ${fmtN(qtd)}${fr?' · FRACIONADO ('+fmtN(qtd)+' de '+fmtN(j.cheio)+')':''}`);
+  }
+  // 2) Consolidation suggestions
+  const its = itensParaAnalisar();
+  let sug = '', ts = ['', verTodos ? '*Fracionados que podem ficar juntos (estoque todo)*' : '*Fracionados que podem ficar juntos*'], totLib = 0, nG = 0;
+  for (const it of its){
+    const j = J(it); if (!j.grupos.length) continue;
+    sug += `<div class="item"><div class="name">${esc(nomeItem(it))}</div><div class="mono sub">${esc(it)} · palete cheio = ${fmtN(j.cheio)} · ${j.frac.length} fracionado(s) no estoque</div>`;
+    ts.push('', `*${nomeItem(it)}* (${it}) · palete cheio ${fmtN(j.cheio)}`);
+    for (const g of j.grupos){
+      nG++; totLib += g.libera;
+      sug += `<div class="junta"><div class="tot">Juntar em ${esc(g.destino.loc)}: ${fmtN(g.tot)} de ${fmtN(j.cheio)}${g.libera?` · libera ${posTxt(g.libera)}`:''}</div>
+        ${g.misto?'<div><span class="pill warn">lotes diferentes</span></div>':''}
+        <ul>${g.p.map((p,i)=>`<li><span class="mono">${esc(p.lp)}</span> em <button class="poslink" type="button" data-pos="${esc(p.loc)}">${esc(p.loc)}</button> · <b>${fmtN(p.qtd)}</b> · lote ${esc(p.lote)}${p.venc?' · val '+fmtD(p.venc):''}${p.venc&&p.venc<today?' <span class="pill bad">vencido</span>':''}${seen.has(p.lp)?' <span class="lido">✓ lido</span>':''}${i===0?' <span class="sub">(fica)</span>':''}</li>`).join('')}</ul></div>`;
+      ts.push(`➡ Juntar em ${g.destino.loc}: ${fmtN(g.tot)} de ${fmtN(j.cheio)}${g.libera?' · libera '+posTxt(g.libera):''}${g.misto?' · LOTES DIFERENTES':''}`);
+      for (const p of g.p) ts.push(`   • ${linhaPal(p)}${p===g.destino?' (fica)':''}`);
+    }
+    sug += '</div>';
+  }
+  h += `<div class="row" style="margin-top:6px"><div class="eyebrow">Fracionados que podem ficar juntos</div>
+    <label class="sub"><input type="checkbox" id="chkTodos" ${verTodos?'checked':''}> estoque todo</label></div>`;
+  if (!its.length) h += '<div class="sub">Leia um palete para ver os fracionados do mesmo item.</div>';
+  else if (!nG) h += `<div class="sub">Nenhuma junção possível ${verTodos?'no estoque':'para os itens lidos'}: não há dois fracionados do mesmo item que caibam num palete cheio.</div>`;
+  else h += `<div class="verdict warn">${nG} ${nG===1?'junção possível':'junções possíveis'} · libera ${posTxt(totLib)}</div>` + sug;
+  h += '<div class="sub">Palete cheio = quantidade mais comum dos paletes do item. Paletes com mais de um item ficam de fora.</div>';
+  const texto = cortar([...tl, ...(nG ? ts : ['', 'Nenhum fracionado para juntar.'])]);
+  h += `<div class="btns">${waBtn(texto, 'Enviar lista no WhatsApp')}</div>`;
+  box.innerHTML = h;
+}
+$('lista').addEventListener('click', e=>{
+  const rm = e.target.closest('[data-rm]'); if (rm){ seen.delete(rm.dataset.rm); save(); if (curPos) renderPos(); return; }
+  const b = e.target.closest('.poslink'); if (b){ curPos = b.dataset.pos; $('palete').innerHTML=''; renderPos(); save(); $('posicao').scrollIntoView({behavior:'smooth', block:'start'}); }
+});
+$('lista').addEventListener('change', e=>{ if (e.target.id==='chkTodos'){ verTodos = e.target.checked; renderLista(); } });
 function restore(){ try{ const o=JSON.parse(ls.get('conferencia')||'null'); if(o){ curPos=o.curPos; seen=new Set(o.seen||[]); } }catch(e){} }
 
 // Photo -> barcode
@@ -474,12 +606,12 @@ $('xlsx').onchange = async e=>{
     const o = {gerado:new Date().toISOString().slice(0,10), linhas:rows};
     index(rows, 'Base carregada em '+fmtD(o.gerado));
     status(ls.set('baseEstoque', JSON.stringify(o)) ? `Base atualizada: ${fmtN(rows.length)} linhas.` : `Base atualizada (${fmtN(rows.length)} linhas), mas só vale até fechar a página.`);
-    renderPos();
+    renderPos(); renderLista();
   }catch(err){ status('Não consegui ler o arquivo. '+(err.message||''), 'bad'); }
 };
 if($('voltarBase')) $('voltarBase').onclick = async ()=>{ ls.del('baseEstoque'); await loadBase(); renderPos(); status('Voltei para a base original.'); };
 
-(async()=>{ restore(); await loadBase(); renderPos(); setTimeout(()=>zxwInit(), 500); })();
+(async()=>{ restore(); await loadBase(); renderPos(); renderLista(); setTimeout(()=>zxwInit(), 500); })();
 </script>
 
 <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
